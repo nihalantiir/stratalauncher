@@ -289,7 +289,7 @@ async function doInstallUpdate() {
   installError.value = null;
   installProgress.value = null;
   try {
-    await installUpdate(updateInfo.value);
+    await installUpdate();
   } catch (e) {
     installError.value = String(e);
   } finally {

@@ -9,9 +9,21 @@ use sha2::{Digest, Sha256};
 use tauri::{AppHandle, State};
 use tokio::io::AsyncWriteExt;
 
+fn update_repo() -> String {
+    crate::config::update_repo().unwrap_or_else(|| "nihalantiir/stratalauncher".to_string())
+}
+
 fn manifest_url() -> String {
-    let repo = crate::config::update_repo().unwrap_or_else(|| "nihalantiir/stratalauncher".to_string());
-    format!("https://github.com/{repo}/releases/latest/download/latest.json")
+    format!("https://github.com/{}/releases/latest/download/latest.json", update_repo())
+}
+
+/// The updater downloads and runs code, so it only takes this repo's own release assets.
+fn is_release_asset_url(url: &str, repo: &str) -> bool {
+    // Parsed, not prefix-matched on raw text: parsing resolves "../" segments.
+    let Ok(parsed) = reqwest::Url::parse(url) else { return false };
+    parsed.scheme() == "https"
+        && parsed.host_str() == Some("github.com")
+        && parsed.path().starts_with(&format!("/{repo}/releases/download/"))
 }
 
 #[derive(Debug, Deserialize)]
@@ -72,8 +84,15 @@ pub async fn check_for_update(state: State<'_, AppState>) -> AppResult<Option<Up
 }
 
 #[tauri::command]
-pub async fn install_update(app: AppHandle, state: State<'_, AppState>, download_url: String, sha256: String) -> AppResult<()> {
-    let resp = state.http.get(&download_url).send().await?.error_for_status()?;
+pub async fn install_update(app: AppHandle, state: State<'_, AppState>) -> AppResult<()> {
+    // Re-read the feed here rather than taking a URL from the webview, so
+    // script in the UI can never point the updater at its own payload.
+    let info = fetch_update_info(&state.http).await?.ok_or_else(|| AppError::Other("No update is available.".into()))?;
+    if !is_release_asset_url(&info.download_url, &update_repo()) {
+        return Err(AppError::Other(format!("Refusing update from {}", info.download_url)));
+    }
+    let sha256 = info.sha256;
+    let resp = state.http.get(&info.download_url).send().await?.error_for_status()?;
     let total = resp.content_length().unwrap_or(0) as usize;
 
     let zip_path = std::env::temp_dir().join(format!("strata-update-{}.zip", uuid::Uuid::new_v4()));
@@ -135,4 +154,20 @@ pub async fn install_update(app: AppHandle, state: State<'_, AppState>, download
 
     app.exit(0);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_release_asset_url;
+
+    #[test]
+    fn only_this_repos_release_assets_are_accepted() {
+        let repo = "nihalantiir/stratalauncher";
+        assert!(is_release_asset_url("https://github.com/nihalantiir/stratalauncher/releases/download/v0.2.1/s.zip", repo));
+        assert!(!is_release_asset_url("http://github.com/nihalantiir/stratalauncher/releases/download/v0.2.1/s.zip", repo));
+        assert!(!is_release_asset_url("https://github.com/evil/repo/releases/download/v1/s.zip", repo));
+        assert!(!is_release_asset_url("https://github.com.evil.io/nihalantiir/stratalauncher/releases/download/a", repo));
+        assert!(!is_release_asset_url("https://github.com/nihalantiir/stratalauncher/releases/download/../../../evil/x.zip", repo));
+        assert!(!is_release_asset_url("https://evil.io/x.zip", repo));
+    }
 }
