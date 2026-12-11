@@ -64,32 +64,32 @@ fn get_instance(state: &State<'_, AppState>, instance_id: &str) -> AppResult<cra
     InstancesRepo::get(&conn, instance_id)?.ok_or_else(|| AppError::NotFound(format!("instance {instance_id}")))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_installed_content(state: State<'_, AppState>, instance_id: String, kind: ContentKind) -> AppResult<Vec<InstalledItem>> {
     let legacy = content::is_legacy_texturepacks(&get_instance(&state, &instance_id)?.mc_version);
     content::list_installed(&crate::paths::instance_dir(&instance_id), kind, legacy)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn toggle_content(state: State<'_, AppState>, instance_id: String, kind: ContentKind, filename: String) -> AppResult<()> {
     let legacy = content::is_legacy_texturepacks(&get_instance(&state, &instance_id)?.mc_version);
     content::toggle_enabled(&crate::paths::instance_dir(&instance_id), kind, legacy, &filename)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn remove_content(state: State<'_, AppState>, instance_id: String, kind: ContentKind, filename: String) -> AppResult<()> {
     let legacy = content::is_legacy_texturepacks(&get_instance(&state, &instance_id)?.mc_version);
     content::remove(&crate::paths::instance_dir(&instance_id), kind, legacy, &filename)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_content_dir(state: State<'_, AppState>, instance_id: String, kind: ContentKind) -> AppResult<String> {
     let legacy = content::is_legacy_texturepacks(&get_instance(&state, &instance_id)?.mc_version);
     let dir = content::content_dir(&crate::paths::instance_dir(&instance_id), kind, legacy)?;
     Ok(dir.to_string_lossy().to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn curseforge_configured() -> bool {
     crate::config::curseforge_api_key().is_some()
 }

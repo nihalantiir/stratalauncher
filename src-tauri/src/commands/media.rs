@@ -54,7 +54,7 @@ fn videos_present() -> bool {
     VIDEO_NAMES.iter().all(|name| dir.join(format!("{name}.mp4")).exists())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn media_status() -> MediaStatus {
     MediaStatus {
         ready: videos_present(),

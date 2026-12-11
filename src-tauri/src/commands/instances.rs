@@ -13,13 +13,13 @@ fn resolve_biome(requested: &str, fallback: &str) -> String {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_instances(state: State<'_, AppState>) -> AppResult<Vec<Instance>> {
     let conn = state.db.0.lock().unwrap();
     InstancesRepo::list(&conn)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_current_instance(state: State<'_, AppState>) -> AppResult<Option<Instance>> {
     let conn = state.db.0.lock().unwrap();
     let Some(id) = InstancesRepo::current_id(&conn)? else {
@@ -28,7 +28,7 @@ pub fn get_current_instance(state: State<'_, AppState>) -> AppResult<Option<Inst
     InstancesRepo::get(&conn, &id)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_instance_dir(id: String, state: State<'_, AppState>) -> AppResult<String> {
     let conn = state.db.0.lock().unwrap();
     if InstancesRepo::get(&conn, &id)?.is_none() {
@@ -37,7 +37,7 @@ pub fn get_instance_dir(id: String, state: State<'_, AppState>) -> AppResult<Str
     Ok(crate::paths::instance_dir(&id).to_string_lossy().to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_current_instance(id: String, state: State<'_, AppState>) -> AppResult<()> {
     let conn = state.db.0.lock().unwrap();
     if InstancesRepo::get(&conn, &id)?.is_none() {
@@ -62,7 +62,7 @@ pub struct NewInstance {
     pub group_name: Option<String>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn create_instance(input: NewInstance, state: State<'_, AppState>) -> AppResult<Instance> {
     let name = input.name.trim();
     if name.is_empty() {
@@ -142,7 +142,7 @@ pub struct InstanceUpdate {
     pub quick_play_target: Option<String>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn update_instance(input: InstanceUpdate, state: State<'_, AppState>) -> AppResult<Instance> {
     let conn = state.db.0.lock().unwrap();
     let mut instance = InstancesRepo::get(&conn, &input.id)?
@@ -196,14 +196,13 @@ pub struct LoaderUpdate {
 
 const SUPPORTED_LOADERS: &[&str] = &["vanilla", "fabric", "quilt", "forge", "neoforge"];
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_instance_loader(input: LoaderUpdate, state: State<'_, AppState>) -> AppResult<Instance> {
     if !SUPPORTED_LOADERS.contains(&input.loader.as_str()) {
         return Err(AppError::Other(format!("unsupported loader: {}", input.loader)));
     }
 
-    let conn = state.db.0.lock().unwrap();
-    let mut instance = InstancesRepo::get(&conn, &input.id)?
+    let mut instance = InstancesRepo::get(&state.db.0.lock().unwrap(), &input.id)?
         .ok_or_else(|| AppError::NotFound(format!("instance {}", input.id)))?;
 
     // Switching loader or Minecraft version can break existing saves, so
@@ -217,6 +216,8 @@ pub fn set_instance_loader(input: LoaderUpdate, state: State<'_, AppState>) -> A
                 instance.name, instance.loader, instance.mc_version, input.loader, input.mc_version
             ),
         );
+        // Unlocked on purpose: a big save can take a minute to zip, and every
+        // other command needs the DB meanwhile.
         crate::worlds::backup_all_worlds(&crate::paths::instance_dir(&instance.id))?;
     }
 
@@ -224,13 +225,13 @@ pub fn set_instance_loader(input: LoaderUpdate, state: State<'_, AppState>) -> A
     instance.loader_version = input.loader_version;
     instance.mc_version = input.mc_version;
 
-    InstancesRepo::update(&conn, &instance)?;
+    InstancesRepo::update(&state.db.0.lock().unwrap(), &instance)?;
     Ok(instance)
 }
 
 /// The "Coremods" jar override on the Version page; `path: None` reverts to
 /// the normal vanilla jar. Existence is checked here, not deferred to launch.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn set_custom_client_jar(id: String, path: Option<String>, state: State<'_, AppState>) -> AppResult<Instance> {
     if let Some(p) = &path {
         if !std::path::Path::new(p).is_file() {
@@ -247,7 +248,7 @@ pub fn set_custom_client_jar(id: String, path: Option<String>, state: State<'_, 
 
 /// A coremod jar's icon lives at a conventional root-level `icon/{size}.png`
 /// (same as vanilla); `None`, not an error, when nothing matches.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_coremod_icon(path: String) -> AppResult<Option<Vec<u8>>> {
     let file = std::fs::File::open(&path)?;
     let mut archive = zip::ZipArchive::new(file).map_err(|e| AppError::Other(format!("bad jar: {e}")))?;
@@ -261,7 +262,7 @@ pub fn get_coremod_icon(path: String) -> AppResult<Option<Vec<u8>>> {
     Ok(None)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_instance(id: String, state: State<'_, AppState>) -> AppResult<()> {
     {
         let conn = state.db.0.lock().unwrap();

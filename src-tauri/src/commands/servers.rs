@@ -13,7 +13,7 @@ fn instance_dir_for(state: &State<'_, AppState>, instance_id: &str) -> AppResult
     Ok(crate::paths::instance_dir(instance_id))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_servers(instance_id: String, state: State<'_, AppState>) -> AppResult<Vec<ServerEntry>> {
     let dir = instance_dir_for(&state, &instance_id)?;
     servers::list_servers(&dir)

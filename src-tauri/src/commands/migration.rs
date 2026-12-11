@@ -10,12 +10,12 @@ use uuid::Uuid;
 const ALL_KINDS: [LauncherKind; 4] =
     [LauncherKind::Vanilla, LauncherKind::Curseforge, LauncherKind::Prism, LauncherKind::Multimc];
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn scan_all_installs() -> Vec<DetectedInstance> {
     ALL_KINDS.iter().flat_map(|&kind| migration::scan(kind, None)).collect()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn scan_custom_folder(kind: LauncherKind, path: String) -> Vec<DetectedInstance> {
     migration::scan(kind, Some(Path::new(&path)))
 }

@@ -29,13 +29,13 @@ pub async fn get_required_java(state: State<'_, AppState>, mc_version: String) -
 
 /// Validates a manual Java override path by running it, used by instance
 /// settings to warn before a launch-time hard failure.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn probe_java_at(path: String) -> AppResult<u32> {
     launch::probe_java_major_version(std::path::Path::new(&path))
 }
 
 /// Real Java installs already on the system, for the Custom picker.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_java_installations() -> Vec<java_detect::JavaInstallation> {
     java_detect::detect_installations()
 }
@@ -50,7 +50,7 @@ pub struct DownloadedRuntime {
 
 /// Runtimes Strata itself has downloaded to `java_dir()`, for Settings'
 /// "Downloaded Java runtimes" list.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_downloaded_runtimes() -> AppResult<Vec<DownloadedRuntime>> {
     let dir = crate::paths::java_dir();
     let Ok(entries) = std::fs::read_dir(&dir) else {
@@ -74,7 +74,7 @@ pub fn list_downloaded_runtimes() -> AppResult<Vec<DownloadedRuntime>> {
 
 /// Deletes one downloaded runtime; a launch that needs it again just
 /// re-downloads, so this is safe to allow any time.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_downloaded_runtime(component: String) -> AppResult<()> {
     let dir = crate::paths::java_dir().join(&component);
     if dir.exists() {

@@ -9,7 +9,7 @@ use tauri::State;
 
 /// The default "Steve" skin, read straight out of a downloaded vanilla
 /// client jar rather than bundled, so Strata never redistributes it directly.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn get_default_skin() -> AppResult<Vec<u8>> {
     const CANDIDATES: &[&str] = &[
         "assets/minecraft/textures/entity/player/wide/steve.png",
