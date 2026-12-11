@@ -270,11 +270,23 @@ function sideLabel(hit) {
         </div>
         <div class="modal-body">
           <p style="margin: 0 0 10px">
-            {{ t('content.dependenciesInstalledBody', { title: dependencyResult.title, count: dependencyResult.extra.length }) }}
+            {{ t('content.dependenciesInstalledBody', { title: dependencyResult.title }) }}
           </p>
-          <ul class="dependency-list">
-            <li v-for="dep in dependencyResult.extra" :key="dep.filename">{{ dep.title }}</li>
-          </ul>
+          <div class="dependency-list">
+            <div v-for="dep in dependencyResult.extra" :key="dep.filename" class="row-card">
+              <img v-if="dep.iconUrl" :src="dep.iconUrl" class="row-icon" alt="" decoding="async" />
+              <div v-else class="row-icon">{{ firstGrapheme(dep.title).toUpperCase() }}</div>
+              <div class="row-info">
+                <div class="rtitle">
+                  <h4>{{ dep.title }}</h4>
+                  <span v-if="dep.source" class="src-badge" :class="`src-${dep.source}`">
+                    {{ dep.source === 'curseforge' ? 'CurseForge' : 'Modrinth' }}
+                  </span>
+                </div>
+                <p v-if="dep.versionNumber" class="mono">{{ dep.versionNumber }}</p>
+              </div>
+            </div>
+          </div>
           <button class="btn btn-mineral btn-block" type="button" style="margin-top: 16px" @click="dependencyResult = null">
             {{ t('content.close') }}
           </button>

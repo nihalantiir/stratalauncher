@@ -291,7 +291,7 @@
     "sideServer": "Côté serveur",
     "sideBoth": "Client et serveur",
     "dependenciesInstalledTitle": "Bibliothèques requises installées",
-    "dependenciesInstalledBody": "{title} avait besoin de {count} autre(s) mod(s) pour fonctionner, ils ont donc aussi été installés :",
+    "dependenciesInstalledBody": "{title} en a besoin pour fonctionner, ils ont donc aussi été installés :",
     "close": "Fermer"
   },
   "worlds": {
