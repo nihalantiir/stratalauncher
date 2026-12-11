@@ -62,6 +62,12 @@ touching your instances, worlds, or settings.
 them into the binary at compile time. Never committed; a build without
 this file still compiles fine, just without those credentials.
 
+**Update signing:** the release workflow signs each archive with the
+`TAURI_SIGNING_PRIVATE_KEY` repo secret (a `tauri signer` minisign key)
+and refuses to publish without it. The app only installs updates that
+verify against the public key in `src-tauri/src/commands/updater.rs`,
+so a fork must generate its own pair and replace that key.
+
 ## Stack
 
 Tauri 2 (Rust) for the shell and backend, Vue 3 for the UI, SQLite for

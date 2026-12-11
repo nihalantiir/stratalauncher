@@ -84,6 +84,19 @@ jobs:
           "zip_name=$zipName" >> $env:GITHUB_OUTPUT
           "sha256=$hash" >> $env:GITHUB_OUTPUT
 
+      - name: Sign release archive
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        run: |
+          # Builds from 0.2.2 on refuse unsigned updates, so never publish one.
+          if (-not $env:TAURI_SIGNING_PRIVATE_KEY) { Write-Error "TAURI_SIGNING_PRIVATE_KEY secret is missing"; exit 1 }
+          npx tauri signer sign "${{ steps.assemble.outputs.zip_name }}"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $b64 = (Get-Content "${{ steps.assemble.outputs.zip_name }}.sig" -Raw).Trim()
+          [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($b64)) | Set-Content -Path signature.txt -Encoding utf8 -NoNewline
+
       - name: Write latest.json
         shell: pwsh
         run: |
@@ -92,6 +105,7 @@ jobs:
             windows = @{
               url = "https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/${{ steps.assemble.outputs.zip_name }}"
               sha256 = "${{ steps.assemble.outputs.sha256 }}"
+              signature = (Get-Content signature.txt -Raw)
             }
           }
           $manifest | ConvertTo-Json -Depth 5 | Set-Content -Path latest.json -Encoding utf8

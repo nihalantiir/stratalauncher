@@ -26,6 +26,20 @@ fn is_release_asset_url(url: &str, repo: &str) -> bool {
         && parsed.path().starts_with(&format!("/{repo}/releases/download/"))
 }
 
+/// Minisign key whose secret half lives only in the release CI's secrets,
+/// so a hijacked GitHub account alone can't ship an update.
+const UPDATE_PUBLIC_KEY: &str = "RWSfV/lDJEjU685zwvC0dDiJshkqW8740VDabwtj2rgS+47xOULgODTz";
+
+fn verify_update_signature(bytes: &[u8], signature: Option<&str>) -> AppResult<()> {
+    let signature = signature.ok_or_else(|| AppError::Other("The update isn't signed.".into()))?;
+    let public_key = minisign_verify::PublicKey::from_base64(UPDATE_PUBLIC_KEY).expect("embedded key is valid");
+    let signature = minisign_verify::Signature::decode(signature)
+        .map_err(|e| AppError::Other(format!("Unreadable update signature: {e}")))?;
+    public_key
+        .verify(bytes, &signature, false)
+        .map_err(|_| AppError::Other("The update's signature doesn't match. It was not installed.".into()))
+}
+
 #[derive(Debug, Deserialize)]
 struct Manifest {
     version: String,
@@ -36,6 +50,8 @@ struct Manifest {
 struct ManifestPlatform {
     url: String,
     sha256: String,
+    #[serde(default)]
+    signature: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -44,6 +60,8 @@ pub struct UpdateInfo {
     pub version: String,
     pub download_url: String,
     pub sha256: String,
+    #[serde(skip)]
+    pub signature: Option<String>,
 }
 
 /// Dotted numeric version compare, no external semver crate; a shorter
@@ -75,6 +93,7 @@ pub async fn fetch_update_info(client: &reqwest::Client) -> AppResult<Option<Upd
         version: manifest.version,
         download_url: manifest.windows.url,
         sha256: manifest.windows.sha256,
+        signature: manifest.windows.signature,
     }))
 }
 
@@ -116,6 +135,12 @@ pub async fn install_update(app: AppHandle, state: State<'_, AppState>) -> AppRe
         let _ = tokio::fs::remove_file(&zip_path).await;
         return Err(AppError::ChecksumMismatch { file: zip_path.display().to_string(), expected: sha256, actual });
     }
+    let zip_bytes = tokio::fs::read(&zip_path).await?;
+    if let Err(e) = verify_update_signature(&zip_bytes, info.signature.as_deref()) {
+        let _ = tokio::fs::remove_file(&zip_path).await;
+        return Err(e);
+    }
+    drop(zip_bytes);
 
     let extract_dir = std::env::temp_dir().join(format!("strata-update-extract-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&extract_dir)?;
@@ -158,7 +183,23 @@ pub async fn install_update(app: AppHandle, state: State<'_, AppState>) -> AppRe
 
 #[cfg(test)]
 mod tests {
-    use super::is_release_asset_url;
+    use super::{is_release_asset_url, verify_update_signature};
+
+    // Signed by the real release key via `tauri signer sign`, the same tool CI uses.
+    const FIXTURE: &[u8] = b"strata update signature fixture";
+    const FIXTURE_SIG: &str = "untrusted comment: signature from tauri secret key
+RUSfV/lDJEjU6/24kjIw7rGN+83/B5xFvIZbyJ7J31k/3XQsx17793419JZF50DyDMoF2L6NFN9EcehTIcD8gYpxez8cs9MyFAU=
+trusted comment: timestamp:1797030042\tfile:fixture.bin
+Ff+a7rUSa92I3Gfs9y7UNKQXgmfi6VJtdpIqlj89p48SuRS5YoYC3A7sQOla/PGIKICBkGG6r1ia7+yHunrKDQ==
+";
+
+    #[test]
+    fn signature_must_be_present_and_match_the_bytes() {
+        assert!(verify_update_signature(FIXTURE, Some(FIXTURE_SIG)).is_ok());
+        assert!(verify_update_signature(b"strata update signature fixturE", Some(FIXTURE_SIG)).is_err());
+        assert!(verify_update_signature(FIXTURE, None).is_err());
+        assert!(verify_update_signature(FIXTURE, Some("garbage")).is_err());
+    }
 
     #[test]
     fn only_this_repos_release_assets_are_accepted() {
