@@ -360,7 +360,7 @@ fn restore_from_path(world_dir: &Path, backup_path: &Path) -> AppResult<()> {
             let mut entry = archive
                 .by_index(i)
                 .map_err(|e| AppError::Other(format!("bad zip entry: {e}")))?;
-            let out_path = staging_dir.join(entry.name());
+            let out_path = crate::fsutil::safe_join(&staging_dir, entry.name(), "backup archive")?;
             if entry.is_dir() {
                 std::fs::create_dir_all(&out_path)?;
             } else {
@@ -452,4 +452,50 @@ pub fn ensure_saves_dir(instance_dir: &Path) -> AppResult<PathBuf> {
     let dir = saves_dir(instance_dir);
     std::fs::create_dir_all(&dir)?;
     Ok(dir)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::restore_from_path;
+    use std::io::Write;
+
+    #[test]
+    fn restore_rejects_entries_escaping_the_world_folder() {
+        let root = std::env::temp_dir().join(format!("strata-zipslip-{}", uuid::Uuid::new_v4()));
+        let saves = root.join("saves");
+        std::fs::create_dir_all(saves.join("World")).unwrap();
+        std::fs::write(saves.join("World").join("level.dat"), b"live").unwrap();
+
+        let backup = root.join("evil.zip");
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&backup).unwrap());
+        let options = zip::write::SimpleFileOptions::default();
+        zip.start_file("level.dat", options).unwrap();
+        zip.write_all(b"restored").unwrap();
+        zip.start_file("../../escaped.txt", options).unwrap();
+        zip.write_all(b"pwned").unwrap();
+        zip.finish().unwrap();
+
+        assert!(restore_from_path(&saves.join("World"), &backup).is_err());
+        assert!(!root.join("escaped.txt").exists());
+        // The live world must survive a rejected backup untouched.
+        assert_eq!(std::fs::read(saves.join("World").join("level.dat")).unwrap(), b"live");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn own_backup_round_trips() {
+        let root = std::env::temp_dir().join(format!("strata-roundtrip-{}", uuid::Uuid::new_v4()));
+        let world = root.join("saves").join("World");
+        std::fs::create_dir_all(world.join("region")).unwrap();
+        std::fs::write(world.join("level.dat"), b"v1").unwrap();
+        std::fs::write(world.join("region").join("r.0.0.mca"), b"chunk").unwrap();
+
+        super::backup_world(&root, "World").unwrap();
+        std::fs::write(world.join("level.dat"), b"v2").unwrap();
+        super::restore_latest_backup(&root, "World").unwrap();
+
+        assert_eq!(std::fs::read(world.join("level.dat")).unwrap(), b"v1");
+        assert_eq!(std::fs::read(world.join("region").join("r.0.0.mca")).unwrap(), b"chunk");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 }
