@@ -1535,8 +1535,20 @@ button {
 .downloader-results {
   flex: 1;
   min-width: 0;
-  padding: 16px 18px;
+  padding: 0 18px 16px;
   overflow-y: auto;
+}
+/* Top padding lives on the bar, not the scroller, so rows can't show
+   through a gap above it while stuck. */
+.downloader-results .search-row {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding-top: 16px;
+  padding-bottom: 12px;
+  margin-bottom: 4px;
+  /* Opaque twin of --surface-overlay: its 3% alpha lets rows ghost through. */
+  background: rgb(16, 18, 24);
 }
 .field-block {
   margin-bottom: 20px;
