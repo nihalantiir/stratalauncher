@@ -33,6 +33,7 @@ const CODENAMES = [
   { version: '26.1', name: 'Tiny Takeover' },
   { version: '26.2', name: 'Chaos Cubed' },
   { version: '26.3', name: 'Wilderness Bound' },
+  { version: '26.4', name: 'Deep Freeze' },
 ];
 
 /**

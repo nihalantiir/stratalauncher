@@ -21,6 +21,7 @@ const VERSION_PANORAMAS = [
   { version: '26.1', file: '26.1.webp' }, // Tiny Takeover
   { version: '26.2', file: '26.2.webp' }, // Chaos Cubed
   { version: '26.3', file: '26.3.webp' }, // Wilderness Bound
+  { version: '26.4', file: '26.4.webp' }, // Deep Freeze
 ];
 export const DEFAULT_PANORAMAS = ['default-1.webp', 'default-2.webp', 'default-3.webp'];
 
