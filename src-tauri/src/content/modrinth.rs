@@ -1,4 +1,4 @@
-use super::{ContentVersionEntry, ResolvedVersion};
+use super::{ContentVersionEntry, ProjectInfo, ResolvedVersion};
 use crate::error::{AppError, AppResult};
 use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
@@ -228,6 +228,23 @@ pub async fn latest_matching_version(
         sha1: file.hashes.sha1.clone(),
         dependency_project_ids,
     }))
+}
+
+#[derive(Debug, Deserialize)]
+struct RawProject {
+    title: String,
+    icon_url: Option<String>,
+}
+
+pub async fn project_info(client: &reqwest::Client, project_id: &str) -> AppResult<ProjectInfo> {
+    let raw: RawProject = client
+        .get(format!("{API_BASE}/project/{project_id}"))
+        .send()
+        .await?
+        .error_for_status()?
+        .json()
+        .await?;
+    Ok(ProjectInfo { title: raw.title, icon_url: raw.icon_url })
 }
 
 #[derive(Debug, Deserialize)]

@@ -162,6 +162,7 @@ pub fn run() {
             commands::content::search_content,
             commands::content::install_content,
             commands::content::check_content_updates,
+            commands::content::repair_content_display,
             commands::content::list_content_categories,
             commands::content::get_content_dir,
             commands::content::install_content_version,

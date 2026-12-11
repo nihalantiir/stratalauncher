@@ -80,6 +80,16 @@ async function relist() {
 async function refresh() {
   await relist();
   checkUpdates();
+  repairDisplay();
+}
+
+async function repairDisplay() {
+  if (!items.value.some((i) => i.projectId && !i.iconUrl)) return;
+  try {
+    if (await api.repairContentDisplay(instanceId.value, props.kind)) relist();
+  } catch {
+    // Cosmetic only; the list is already usable with filenames.
+  }
 }
 
 async function checkUpdates() {

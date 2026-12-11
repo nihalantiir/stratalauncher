@@ -18,6 +18,13 @@ pub struct ResolvedVersion {
     pub dependency_project_ids: Vec<String>,
 }
 
+/// Display name and icon for an install that starts from a bare project id
+/// (an auto-installed dependency) instead of a search hit.
+pub struct ProjectInfo {
+    pub title: String,
+    pub icon_url: Option<String>,
+}
+
 /// A search result annotated with which source it came from; the source
 /// badge in the Download modal is driven by this field alone.
 #[derive(Debug, Clone, Serialize)]
@@ -297,4 +304,48 @@ pub fn record_install(
         },
     );
     write_metadata(instance_dir, &metadata)
+}
+
+pub fn set_display_info(instance_dir: &Path, kind: ContentKind, filename: &str, info: &ProjectInfo) -> AppResult<()> {
+    let mut metadata = read_metadata(instance_dir);
+    if let Some(meta) = metadata.section_mut(kind).get_mut(filename) {
+        meta.title = info.title.clone();
+        meta.icon_url = info.icon_url.clone();
+        write_metadata(instance_dir, &metadata)?;
+    }
+    Ok(())
+}
+
+/// Dependencies installed by v0.2.0 were recorded with their filename as
+/// the title and no icon; this is that exact signature.
+pub fn has_placeholder_title(item: &InstalledItem) -> bool {
+    item.icon_url.is_none() && item.title == item.filename.trim_end_matches(".jar")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(filename: &str, title: &str, icon: Option<&str>) -> InstalledItem {
+        InstalledItem {
+            filename: filename.into(),
+            title: title.into(),
+            version_number: String::new(),
+            size_bytes: 0,
+            enabled: true,
+            source: Some("modrinth".into()),
+            project_id: Some("AANobbMI".into()),
+            version_id: None,
+            icon_url: icon.map(str::to_string),
+        }
+    }
+
+    #[test]
+    fn placeholder_title_matches_only_the_old_dependency_shape() {
+        assert!(has_placeholder_title(&item("sodium-0.8.jar", "sodium-0.8", None)));
+        assert!(!has_placeholder_title(&item("sodium-0.8.jar", "Sodium", None)));
+        assert!(!has_placeholder_title(&item("sodium-0.8.jar", "sodium-0.8", Some("https://x/i.png"))));
+        // A manual drop with no metadata lists its title as the full filename.
+        assert!(!has_placeholder_title(&item("sodium-0.8.jar", "sodium-0.8.jar", None)));
+    }
 }

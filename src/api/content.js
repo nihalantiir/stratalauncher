@@ -18,6 +18,9 @@ export const installContent = (instanceId, kind, source, projectId, title, iconU
 export const checkContentUpdates = (instanceId, kind) =>
   invoke('check_content_updates', { instanceId, kind });
 
+export const repairContentDisplay = (instanceId, kind) =>
+  invoke('repair_content_display', { instanceId, kind });
+
 export const curseforgeConfigured = () => invoke('curseforge_configured');
 
 export const listContentCategories = (source, kind) => invoke('list_content_categories', { source, kind });

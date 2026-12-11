@@ -1,7 +1,7 @@
 //! CurseForge Core API client. Every function takes an explicit API key;
 //! category (class) ids are looked up by slug at runtime and cached.
 
-use super::{ContentKind, ContentVersionEntry, ResolvedVersion};
+use super::{ContentKind, ContentVersionEntry, ProjectInfo, ResolvedVersion};
 use crate::error::{AppError, AppResult};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -433,6 +433,23 @@ pub async fn latest_matching_version(
         sha1,
         dependency_project_ids,
     }))
+}
+
+#[derive(Debug, Deserialize)]
+struct ModResponse {
+    data: RawModInfo,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawModInfo {
+    name: String,
+    logo: Option<RawLogo>,
+}
+
+pub async fn project_info(client: &reqwest::Client, api_key: &str, mod_id: &str) -> AppResult<ProjectInfo> {
+    let resp: ModResponse =
+        send_limited(client.get(format!("{API_BASE}/mods/{mod_id}")).header("x-api-key", api_key)).await?.json().await?;
+    Ok(ProjectInfo { title: resp.data.name, icon_url: resp.data.logo.map(|l| l.url) })
 }
 
 /// A mod's complete file history for the "Change Version" picker; capped

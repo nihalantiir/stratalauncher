@@ -239,18 +239,30 @@ async fn install_dependencies(
             continue;
         }
 
-        let resolved = match source {
-            "curseforge" => match crate::config::curseforge_api_key() {
-                Some(api_key) => curseforge::latest_matching_version(&state.http, &api_key, &project_id, Some(mc_version), loader).await,
-                None => continue,
-            },
-            _ => modrinth::latest_matching_version(&state.http, &project_id, Some(mc_version), loader).await,
+        let (resolved, info) = match source {
+            "curseforge" => {
+                let Some(api_key) = crate::config::curseforge_api_key() else { continue };
+                tokio::join!(
+                    curseforge::latest_matching_version(&state.http, &api_key, &project_id, Some(mc_version), loader),
+                    curseforge::project_info(&state.http, &api_key, &project_id),
+                )
+            }
+            _ => tokio::join!(
+                modrinth::latest_matching_version(&state.http, &project_id, Some(mc_version), loader),
+                modrinth::project_info(&state.http, &project_id),
+            ),
         };
         let Ok(Some(resolved)) = resolved else { continue };
 
         queue.extend(resolved.dependency_project_ids.clone());
-        let title = resolved.filename.trim_end_matches(".jar").to_string();
-        if let Ok(item) = install_resolved(state, instance_id, kind, resolved, &project_id, &title, None, source).await {
+        // Name and icon are cosmetic; a failed lookup falls back to the filename.
+        let (title, icon_url) = match info {
+            Ok(i) => (i.title, i.icon_url),
+            Err(_) => (resolved.filename.trim_end_matches(".jar").to_string(), None),
+        };
+        if let Ok(item) =
+            install_resolved(state, instance_id, kind, resolved, &project_id, &title, icon_url.as_deref(), source).await
+        {
             extra.push(item);
         }
     }
@@ -346,6 +358,34 @@ pub struct UpdateCheck {
     pub filename: String,
     pub update_available: bool,
     pub latest_version_number: Option<String>,
+}
+
+/// Backfills the real name and icon for items recorded without them;
+/// returns how many changed so the caller knows whether to re-list.
+#[tauri::command]
+pub async fn repair_content_display(state: State<'_, AppState>, instance_id: String, kind: ContentKind) -> AppResult<usize> {
+    let instance = get_instance(&state, &instance_id)?;
+    let instance_dir = crate::paths::instance_dir(&instance_id);
+    let legacy = content::is_legacy_texturepacks(&instance.mc_version);
+    let broken: Vec<InstalledItem> =
+        content::list_installed(&instance_dir, kind, legacy)?.into_iter().filter(content::has_placeholder_title).collect();
+
+    let mut repaired = 0;
+    for item in broken {
+        let Some(project_id) = item.project_id.as_deref() else { continue };
+        let info = match item.source.as_deref() {
+            Some("curseforge") => match crate::config::curseforge_api_key() {
+                Some(api_key) => curseforge::project_info(&state.http, &api_key, project_id).await,
+                None => continue,
+            },
+            _ => modrinth::project_info(&state.http, project_id).await,
+        };
+        if let Ok(info) = info {
+            content::set_display_info(&instance_dir, kind, &item.filename, &info)?;
+            repaired += 1;
+        }
+    }
+    Ok(repaired)
 }
 
 #[tauri::command]
